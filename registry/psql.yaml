@@ -10,7 +10,57 @@ passthrough:
     - {flag: "-d", prefixes: ["postgresql://", "postgres://"], contains: ["="]}
     - {flag: "--dbname", prefixes: ["postgresql://", "postgres://"], contains: ["="]}
   positionals: [{index: 0, prefixes: ["postgresql://", "postgres://"], contains: ["="]}]
+connection:
+  uri: uri
+  mode: fields
+  components:
+    host: host
+    port: port
+    username: username
+    password: password
+    database: defaultDatabase
+  query:
+    host: host
+    port: port
+    user: username
+    password: password
+    dbname: defaultDatabase
+    sslmode: sslmode
+    sslrootcert: sslRootCert
+    sslcert: sslCert
+    sslkey: sslKey
+    connect_timeout: connectTimeout
+    application_name: applicationName
+    options: options
+    target_session_attrs: targetSessionAttrs
+    channel_binding: channelBinding
+    gssencmode: gssEncMode
+wizard:
+  steps:
+    - id: method
+      title: How do you want to connect?
+      select:
+        - {value: url, label: Connection URL, input: url}
+        - {value: manual, label: Individual fields, input: manual}
+    - when: {answer: method, equals: url}
+      prompts:
+        - {field: uri, label: Connection URL}
+    - when: {answer: method, equals: manual}
+      prompts:
+        - {field: host, label: Host}
+        - {field: port, label: Port, default: 5432}
+        - {field: username, label: Username}
+        - {field: password, label: Password, help: Leave empty to use another authentication method.}
+        - {field: sslmode, label: SSL mode, help: "Optional. Example: require or verify-full."}
+    - when: {any: [{answer: method, equals: manual}, {field: defaultDatabase, missing: true}]}
+      prompts:
+        - {field: defaultDatabase, label: Default database, help: Optional. Leave empty to use the native default.}
 fields:
+  uri:
+    type: string
+    secret: true
+    uri:
+      schemes: [postgres, postgresql]
   host:
     type: string
     required: true
@@ -50,3 +100,57 @@ fields:
     onInput: override
     input: {env: [PGSSLMODE]}
     inject: {env: PGSSLMODE}
+  sslRootCert:
+    type: string
+    configureFlag: ssl-root-cert
+    onInput: override
+    input: {env: [PGSSLROOTCERT]}
+    inject: {env: PGSSLROOTCERT}
+  sslCert:
+    type: string
+    configureFlag: ssl-cert
+    onInput: override
+    input: {env: [PGSSLCERT]}
+    inject: {env: PGSSLCERT}
+  sslKey:
+    type: string
+    configureFlag: ssl-key
+    onInput: override
+    input: {env: [PGSSLKEY]}
+    inject: {env: PGSSLKEY}
+  connectTimeout:
+    type: integer
+    configureFlag: connect-timeout
+    onInput: override
+    input: {env: [PGCONNECT_TIMEOUT]}
+    inject: {env: PGCONNECT_TIMEOUT}
+  applicationName:
+    type: string
+    configureFlag: application-name
+    onInput: override
+    input: {env: [PGAPPNAME]}
+    inject: {env: PGAPPNAME}
+  options:
+    type: string
+    configureFlag: options
+    onInput: override
+    input: {env: [PGOPTIONS]}
+    inject: {env: PGOPTIONS}
+  targetSessionAttrs:
+    type: string
+    configureFlag: target-session-attrs
+    onInput: override
+    input: {env: [PGTARGETSESSIONATTRS]}
+    inject: {env: PGTARGETSESSIONATTRS}
+  channelBinding:
+    type: string
+    configureFlag: channel-binding
+    onInput: override
+    input: {env: [PGCHANNELBINDING]}
+    inject: {env: PGCHANNELBINDING}
+  gssEncMode:
+    type: string
+    configureFlag: gss-enc-mode
+    onInput: override
+    input: {env: [PGGSSENCMODE]}
+    inject: {env: PGGSSENCMODE}

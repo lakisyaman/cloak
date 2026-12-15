@@ -115,6 +115,8 @@ _Avoid_: connector type, context
 - A **Context** may have a **Default Database**, but a **Default Database** is not required.
 - **Context Enrollment** uses the **Authentication Flow** defined by the **Connector** for the **Managed CLI**.
 - A **Context Wizard** supplies Context values during explicit **Context Configuration** according to the **Connector**.
+- Connection parsing and validation belong to **Context Configuration** and apply equally to flags and the **Context Wizard**.
+- The **Context Wizard** defines prompts, choices, and conditional navigation independently of connection rules. Its temporary answers are not **Context Metadata**.
 - Installing or updating a **Connector** is independent of **Context Enrollment** and **Context Configuration**.
 - A **Context** must satisfy its **Connector**'s requirements for **Activation** to succeed.
 - **Activation** is ephemeral and does not mutate the Real Command's native configuration.

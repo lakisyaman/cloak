@@ -118,7 +118,7 @@ func newConnectorCommand(env CommandEnv) *cobra.Command {
 		for _, name := range names {
 			record, _, err := env.Connectors.Read(name)
 			if err != nil {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s\t<invalid; update --source or remove>\n", name)
+				fmt.Fprintf(cmd.OutOrStdout(), "%s\t<invalid; update Cloak, update --source, or remove>\n", name)
 			} else {
 				fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\n", name, record.Source)
 			}

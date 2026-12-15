@@ -417,3 +417,105 @@ func TestValidationErrorsDoNotEchoValues(t *testing.T) {
 		t.Fatalf("bad error: %v", err)
 	}
 }
+
+func TestInfisicalTokenProjectAndSessionCommands(t *testing.T) {
+	d := registryDefinition(t, "infisical")
+	ref := secrets.NewRef("infisical", "work", "token")
+	ctx := contextstore.Context{
+		Metadata: map[string]any{"projectId": "project-saved", "domain": "https://eu.infisical.com"},
+		Secrets:  map[string]secrets.SecretRef{"token": ref},
+	}
+	store := testSecrets{ref: "t0k3n"}
+	envOf := func(env []string, name string) (string, bool) {
+		for _, entry := range env {
+			if v, ok := strings.CutPrefix(entry, name+"="); ok {
+				return v, true
+			}
+		}
+		return "", false
+	}
+
+	// The Context supplies the token, the project, and the domain through the environment only.
+	args := []string{"secrets", "--env", "prod", "--path", "/panels", "-o", "json"}
+	result, err := d.Activate(Invocation{Args: args, Env: []string{"PATH=/usr/bin"}}, ctx, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(result.Args, args) {
+		t.Fatalf("activation changed the arguments: got %v; want %v", result.Args, args)
+	}
+	for name, want := range map[string]string{"INFISICAL_TOKEN": "t0k3n", "INFISICAL_PROJECT_ID": "project-saved", "INFISICAL_DOMAIN": "https://eu.infisical.com"} {
+		if got, ok := envOf(result.Env, name); !ok || got != want {
+			t.Fatalf("%s: got %q (present %v); want %q", name, got, ok, want)
+		}
+	}
+
+	// A caller project is a Scope Selection: it replaces only the saved project.
+	for _, inv := range []Invocation{
+		{Args: []string{"secrets", "--projectId", "project-caller", "--env", "prod"}},
+		{Args: []string{"secrets", "--projectId=project-caller"}},
+		{Args: []string{"secrets"}, Env: []string{"INFISICAL_PROJECT_ID=project-caller"}},
+	} {
+		if d.Detect(inv).Passthrough {
+			t.Fatalf("a caller project must not skip the Context: %v %v", inv.Args, inv.Env)
+		}
+		result, err := d.Activate(inv, ctx, store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := envOf(result.Env, "INFISICAL_TOKEN"); got != "t0k3n" {
+			t.Fatalf("the token is absent with a caller project: %v", inv.Args)
+		}
+		if got, ok := envOf(result.Env, "INFISICAL_PROJECT_ID"); ok && got == "project-saved" {
+			t.Fatalf("the saved project replaced the caller project: %v %v", inv.Args, inv.Env)
+		}
+	}
+
+	// A caller credential or domain, and the commands that manage the native session, skip the Context.
+	// The secret store is unavailable here, so a read of the saved token fails the test.
+	for _, inv := range []Invocation{
+		{Args: []string{"secrets", "--token", "caller"}},
+		{Args: []string{"secrets", "--token=caller"}},
+		{Args: []string{"secrets"}, Env: []string{"INFISICAL_TOKEN=caller"}},
+		{Args: []string{"secrets", "--domain", "https://self.example/api"}},
+		{Args: []string{"secrets"}, Env: []string{"INFISICAL_DOMAIN=https://self.example"}},
+		{Args: []string{"secrets"}, Env: []string{"INFISICAL_API_URL=https://self.example/api"}},
+		// An on/off option does not take the next option as its value.
+		{Args: []string{"secrets", "--include-imports", "--token", "caller"}},
+		{Args: []string{"run", "--expand", "--token", "caller"}},
+		{Args: []string{"secrets", "--secret-overriding", "--domain", "https://self.example/api"}},
+		{Args: []string{"--telemetry", "login"}},
+		{Args: []string{"login"}},
+		{Args: []string{"login", "--method=universal-auth"}},
+		{Args: []string{"--silent", "login"}},
+		{Args: []string{"user", "switch"}},
+		{Args: []string{"vault", "set", "file"}},
+		{Args: []string{"init"}},
+		{Args: []string{"reset"}},
+	} {
+		if !d.Detect(inv).Passthrough {
+			t.Fatalf("missed passthrough: %v %v", inv.Args, inv.Env)
+		}
+		result, err := d.Activate(inv, ctx, nil)
+		if err != nil {
+			t.Fatalf("passthrough read the Context: %v: %v", inv.Args, err)
+		}
+		if !reflect.DeepEqual(result, inv) {
+			t.Fatalf("passthrough changed the invocation: %v", inv.Args)
+		}
+	}
+
+	// Option values and the command after "--" are not connection inputs.
+	for _, args := range [][]string{
+		{"run", "--env", "prod", "--", "psql", "--token", "x"},
+		{"run", "-c", "deploy --token x", "--env=prod"},
+		{"run", "--command", "login", "--env", "prod"},
+		{"secrets", "get", "login", "--env", "prod"},
+		{"secrets", "set", "user=1"},
+		{"export", "--format", "dotenv"},
+	} {
+		if d.Detect(Invocation{Args: args}).Passthrough {
+			t.Fatalf("a command value skipped the Context: %v", args)
+		}
+	}
+}

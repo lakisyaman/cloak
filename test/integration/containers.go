@@ -300,6 +300,10 @@ func redactedCommand(cmd []string) []string {
 			continue
 		}
 
+		if strings.Contains(arg, "://") {
+			redacted[i] = "<connection-uri>"
+			continue
+		}
 		switch arg {
 		case "-a", "--pass", "--password", "--requirepass":
 			redactNext = true

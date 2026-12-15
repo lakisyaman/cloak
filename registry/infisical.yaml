@@ -1,0 +1,37 @@
+version: 1
+command: infisical
+description: Infisical secrets management CLI
+parsing:
+  shortOptions: true
+  # Only options that take a value. The on/off options --expand, --include-imports,
+  # --secret-overriding, and --telemetry must stay out, or the option after them is missed.
+  valueFlags: ["-e", "--env", "-p", "--path", "-f", "--format", "-o", "--output", "--output-file", "-t", "--tags", "-l", "--log-level", "-c", "--command", "--type", "--template", "--watch-interval", "--config", "--project-config-dir"]
+passthrough:
+  positionals:
+    - {index: 0, prefixes: ["login", "user", "vault", "init", "reset"]}
+wizard:
+  steps:
+    - title: Machine identity
+      prompts:
+        - {field: token, label: Access token, help: An access token of a machine identity or a service token.}
+        - {field: projectId, label: Project ID, help: A machine identity token needs it. You can leave it empty only for a service token.}
+        - {field: domain, label: Domain, help: "Optional. Leave empty for US Cloud. Example: https://eu.infisical.com"}
+fields:
+  token:
+    type: string
+    required: true
+    secret: true
+    onInput: passthrough
+    input: {flags: ["--token"], env: [INFISICAL_TOKEN]}
+    inject: {env: INFISICAL_TOKEN}
+  projectId:
+    type: string
+    configureFlag: project-id
+    onInput: override
+    input: {flags: ["--projectId"], env: [INFISICAL_PROJECT_ID]}
+    inject: {env: INFISICAL_PROJECT_ID}
+  domain:
+    type: string
+    onInput: passthrough
+    input: {flags: ["--domain"], env: [INFISICAL_DOMAIN, INFISICAL_API_URL]}
+    inject: {env: INFISICAL_DOMAIN}

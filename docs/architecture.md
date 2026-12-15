@@ -28,9 +28,9 @@ Installation and update do not create, configure, select, or validate Contexts. 
 
 ## Declarative runtime
 
-`internal/connectors` contains one YAML parser, input detector, Activation engine, and installed-definition store. There are no Managed CLI-specific Go implementations. `mongosh`, `mysql`, `psql`, and `redis-cli` are optional reference definitions.
+`internal/connectors` contains one YAML parser, input detector, Activation engine, and installed-definition store. There are no Managed CLI-specific Go implementations. `infisical`, `mongosh`, `mysql`, `psql`, and `redis-cli` are optional reference definitions.
 
-Version 1 accepts scalar fields, required and secret annotations, configuration flag names, input selectors, injection bindings, and a URI default-path operation. Unknown schema properties, duplicate YAML keys, conflicting bindings, unsupported versions, and invalid command names fail validation. Embedded scripts, hooks, expressions, arbitrary templates, and value-dependent `onInput` behaviors are unsupported; inputs can only be selected by fixed value prefixes or substrings.
+Version 1 accepts scalar fields, required and secret annotations, configuration flag names, input selectors, injection bindings, a URI default-path operation, connection URL mappings, and conditional Context Wizard steps. Unknown schema properties, duplicate YAML keys, conflicting bindings, unsupported versions, and invalid command names fail validation. Embedded scripts, hooks, expressions, arbitrary templates, and value-dependent `onInput` behaviors are unsupported; inputs can only be selected by fixed value prefixes or substrings.
 
 Each declared field input has one fixed behavior:
 
@@ -58,9 +58,11 @@ cloak <cli> context remove <name>
 
 Context names are scoped to a Managed CLI. Each CLI has at most one user-global Active Context. `CLOAK_<CLI>_CONTEXT` (upper case, `-` changed to `_`) is a Session Context Selection that wins over it in the processes that inherit the variable; `current`, `list`, and `show` report that selection. Configuration creates or merges values without selecting a Context. Switch only changes selection. Remove deletes Context values and Secret Material and clears its selection if active.
 
-The explicit configure command generates its flags from the installed definition. With interactive stdin and stderr, it prompts for fields not supplied as flags; Secret Material is read with terminal echo disabled. Blank answers keep existing values. Outside a terminal, supplied flags are merged with existing values and missing required fields cause an actionable error. `--clear <flag-name>` clears optional fields; boolean flags accept `--tls` or `--tls=false`. Wizard interruption or validation failure leaves stored data untouched.
+The explicit configure command generates its flags from the installed definition. With interactive stdin and stderr, it runs the Connector's Context Wizard using Huh, prompting only for the selected branch and fields not supplied as flags. Definitions without wizard steps use a generic field form. Secret Material is masked and never prefilled into visible prompts. A final masked review allows saving, editing, or cancellation. An empty answer removes an optional value but keeps a stored secret. Outside a terminal, supplied flags are merged with existing values and missing required fields cause an actionable error. `--clear <flag-name>` clears optional fields; boolean flags accept `--tls` or `--tls=false`. Wizard interruption or validation failure leaves stored data untouched.
 
 Secret Material lives in the OS keyring through `go-keyring`. Configuration creates new secret references before atomically saving Context Metadata and rolls those new references back if persistence fails. Superseded references are deleted after the new Context commits. Failed cleanup emits a value-free warning. Context inspection never loads Secret Material, redacts declared secret fields even if old data stored them as metadata, and hides fields it cannot classify after Connector removal or schema changes.
+
+Connection rules are independent of Context Wizard presentation. PostgreSQL URL imports populate typed native fields and reject unsupported options; MongoDB individual fields compose into one canonical URI, while supplied MongoDB URIs preserve native options. Both entry paths use shared normalization and validation before persistence. Conditional prompts inspect resolved values, so an embedded Default Database suppresses the missing-database question. Database existence is not checked.
 
 MongoDB URIs are classified as Secret Material because they can contain embedded credentials. Their full value is stored in the keyring. Both separate username/password fields and credential-bearing URIs remain supported.
 

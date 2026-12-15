@@ -27,7 +27,7 @@ cloak psql context switch production
 psql analytics
 ```
 
-The repository includes optional definitions for `mongosh`, `mysql`, `psql`, and `redis-cli`. More CLIs can be enabled by adding YAML definitions that use the shared runtime's capabilities. Cloak targets macOS and Linux and stores Secret Material in the OS keyring.
+The repository includes optional definitions for `infisical`, `mongosh`, `mysql`, `psql`, and `redis-cli`. More CLIs can be enabled by adding YAML definitions that use the shared runtime's capabilities. Cloak targets macOS and Linux and stores Secret Material in the OS keyring.
 
 ## Installation
 
@@ -51,7 +51,7 @@ and installs it to `~/.local/bin`. The installer requires `curl` or `wget`, `tar
 Install a specific release:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/lakisyaman/cloak/main/install.sh | sh -s -- v0.3.0
+curl -fsSL https://raw.githubusercontent.com/lakisyaman/cloak/main/install.sh | sh -s -- v0.4.0
 ```
 
 Or choose a different install directory; apply `CLOAK_INSTALL_DIR` to the `sh` process:
@@ -291,3 +291,16 @@ Read these before implementation:
 ## Status
 
 Dynamic YAML Connectors, on-demand acquisition, explicit Context Configuration, generic Activation, and local/global agent instruction setup are implemented. Registry files are ordinary repository files; publishing changes there enables on-demand downloads without bundling definitions in a binary release. The test suite includes shared-engine coverage and Testcontainers scenarios for PostgreSQL, Redis, and MongoDB.
+
+### Conditional Context Wizards
+
+Run `cloak psql context configure production` or `cloak mongosh context configure production` in a terminal to choose a connection URL or individual fields. The Context Wizard resolves values from the URL, asks for an optional Default Database when the URL does not contain one, and shows a masked review before saving. Press Enter to submit each answer and Esc to revisit the previous question. You can also edit answers or cancel at review.
+
+The same connection rules apply to non-interactive flags:
+
+```sh
+cloak psql context configure local --uri 'postgresql://localhost/orders?sslmode=disable'
+cloak mongosh context configure local --host localhost --port 27017 --default-database orders
+```
+
+PostgreSQL imports supported URL components and options into native fields. MongoDB preserves supplied URLs or composes a secret URL from individual fields. Unsupported PostgreSQL URL options produce an error rather than being dropped. See the [connection and wizard schema](docs/connector-schema.md#connection-configuration-and-context-wizard) for the supported configuration vocabulary. Installed Connector snapshots need an explicit `cloak connector update <cli>` to receive these definitions after upgrading Cloak.

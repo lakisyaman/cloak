@@ -24,9 +24,9 @@ type CommandEnv struct {
 	Secrets    secrets.Store
 	Resolver   RealCommandResolver
 	Connectors *connectors.Store
-	// Interactive and ReadSecret allow terminal I/O to be exercised without a TTY.
+	// Interactive and Prompt allow terminal I/O to be exercised without a TTY.
 	Interactive     func() bool
-	ReadSecret      func() (string, error)
+	Prompt          func(WizardQuestion) (string, error)
 	PathEnv         string
 	CloakBinaryPath string
 }

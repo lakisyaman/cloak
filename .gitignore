@@ -10,3 +10,4 @@ coverage.out
 .DS_Store
 .idea/
 .vscode/
+.serena/

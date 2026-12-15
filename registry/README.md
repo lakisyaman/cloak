@@ -22,3 +22,12 @@ identity, so they are passthrough inputs.
 option ordering; these invocations do not use the Active Context.
 
 Parser references: [PostgreSQL psql documentation](https://www.postgresql.org/docs/current/app-psql.html), [MySQL client options](https://dev.mysql.com/doc/refman/8.4/en/mysql-command-options.html), and [Redis CLI option parsing](https://github.com/redis/redis/blob/7.2/src/redis-cli.c). These definitions cover the declared inputs rather than validate the complete native CLI grammar; add selectors and parsing hints as native commands evolve.
+
+The Infisical definition stores the access token of a machine identity (or a
+service token) as Secret Material and injects it through `INFISICAL_TOKEN`. The
+project and the domain are injected through `INFISICAL_PROJECT_ID` and
+`INFISICAL_DOMAIN`. `--projectId` is a Scope Selection and replaces only the saved
+project. `--token`, `--domain`, and their environment variables are Explicit
+Connection Input. The commands `login`, `user`, `vault`, `init`, and `reset` manage
+the native user session, so they pass through. Cloak does not renew a token: when
+the access token of a machine identity ends, configure the Context again.

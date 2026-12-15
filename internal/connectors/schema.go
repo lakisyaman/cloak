@@ -3,6 +3,7 @@ package connectors
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -16,6 +17,8 @@ import (
 const MaxDefinitionBytes = 256 * 1024
 
 type Definition struct {
+	Connection  *Connection      `yaml:"connection,omitempty"`
+	Wizard      *Wizard          `yaml:"wizard,omitempty"`
 	Version     int              `yaml:"version"`
 	Command     string           `yaml:"command"`
 	Description string           `yaml:"description,omitempty"`
@@ -103,6 +106,14 @@ func Parse(data []byte) (*Definition, error) {
 	var def Definition
 	if err := decoder.Decode(&def); err != nil {
 		// YAML errors can quote values, including accidentally pasted credentials.
+		var typeErr *yaml.TypeError
+		if errors.As(err, &typeErr) {
+			for _, message := range typeErr.Errors {
+				if strings.Contains(message, " not found in type ") {
+					return nil, fmt.Errorf("Connector has a key that this Cloak version does not support; update Cloak, or check the key names")
+				}
+			}
+		}
 		return nil, fmt.Errorf("invalid Connector YAML (check keys, scalar types, and duplicate keys)")
 	}
 	var extra any
@@ -290,5 +301,5 @@ func (d *Definition) Validate() error {
 			}
 		}
 	}
-	return nil
+	return d.validateConfiguration()
 }

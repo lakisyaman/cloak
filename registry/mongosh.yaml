@@ -5,7 +5,42 @@ parsing:
   valueFlags: ["--eval", "--file", "--apiVersion", "--tlsCertificateKeyFilePassword", "--tlsCRLFile"]
 passthrough:
   flags: ["--host", "--port", "--tlsCertificateKeyFile", "--tlsCAFile", "--tlsCertificateSelector"]
+connection:
+  uri: uri
+  mode: uri
+  components:
+    host: host
+    port: port
+    username: username
+    password: password
+    database: defaultDatabase
+  query:
+    authSource: authSource
+wizard:
+  steps:
+    - id: method
+      title: How do you want to connect?
+      select:
+        - {value: url, label: Connection URL, input: url}
+        - {value: manual, label: Individual fields, input: manual}
+    - when: {answer: method, equals: url}
+      prompts:
+        - {field: uri, label: Connection URL}
+    - when: {answer: method, equals: manual}
+      prompts:
+        - {field: host, label: Host}
+        - {field: port, label: Port, default: 27017}
+        - {field: username, label: Username}
+        - {field: password, label: Password, help: Leave empty to use another authentication method.}
+        - {field: authSource, label: Authentication database}
+    - when: {any: [{answer: method, equals: manual}, {field: defaultDatabase, missing: true}]}
+      prompts:
+        - {field: defaultDatabase, label: Default database, help: Optional. Leave empty to use the native default.}
 fields:
+  host:
+    type: string
+  port:
+    type: integer
   uri:
     type: string
     required: true

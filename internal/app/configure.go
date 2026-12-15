@@ -100,94 +100,107 @@ func configureContext(cmd *cobra.Command, env CommandEnv, def *connectors.Defini
 	if env.Interactive != nil {
 		interactive = env.Interactive()
 	}
-	newSecrets := map[string]string{}
+	// A new URL replaces the previous connection, rather than inheriting its identity.
+	// The stored URL is normally a secret, so it is compared through the secret store.
+	replacing := map[string]bool{}
+	if c := def.Connection; c != nil && cmd.Flags().Changed(def.Fields[c.URI].FlagName(c.URI)) {
+		newURL, _ := cmd.Flags().GetString(def.Fields[c.URI].FlagName(c.URI))
+		// Legacy Contexts kept the URL in plaintext metadata.
+		oldURL, _ := old.Metadata[c.URI].(string)
+		if ref, ok := old.Secrets[c.URI]; ok {
+			oldURL, _ = env.Secrets.Get(ref)
+		}
+		if newURL != oldURL {
+			for _, name := range c.MappedFields() {
+				replacing[name] = true
+			}
+		}
+	}
+	values := map[string]any{}
+	supplied := map[string]bool{}
 	for _, key := range def.FieldNames() {
 		field := def.Fields[key]
 		flag := field.FlagName(key)
-		changed := cmd.Flags().Changed(flag)
-		var raw any = ctx.Metadata[key]
-		hasSecret := false
-		var storedSecret string
+		supplied[key] = cmd.Flags().Changed(flag) || cleared[key]
 		if field.Secret {
-			if ref, ok := ctx.Secrets[key]; ok {
-				if value, getErr := env.Secrets.Get(ref); getErr == nil && value != "" {
-					hasSecret = true
-					storedSecret = value
-				} else if !changed && !interactive && !cleared[key] {
-					return fmt.Errorf("secret %s is unavailable; pass --%s to repair it", key, flag)
-				}
-			}
-			// Never migrate plaintext into a keyring silently or show it in a prompt.
-			raw = nil
-		}
-		if changed {
-			value, _ := cmd.Flags().GetString(flag)
-			raw = value
-		}
-		if interactive && !changed && !cleared[key] {
-			label := flag
-			if field.Required {
-				label += " (required)"
-			}
-			if field.Secret {
-				if hasSecret {
-					label += " [stored; enter to keep]"
-				}
-			} else if raw != nil {
-				if _, valueErr := field.Value(raw); valueErr == nil {
-					label += fmt.Sprintf(" [%v]", raw)
-				} else {
-					label += " [invalid; replace]"
-				}
-			}
-			fmt.Fprintf(cmd.ErrOrStderr(), "%s: ", label)
-			var value string
-			if field.Secret {
-				if env.ReadSecret != nil {
-					value, err = env.ReadSecret()
-				} else {
-					file, ok := cmd.InOrStdin().(*os.File)
-					if !ok {
-						return fmt.Errorf("secret prompt requires a terminal")
+			if ref, ok := ctx.Secrets[key]; ok && !replacing[key] {
+				value, getErr := env.Secrets.Get(ref)
+				if getErr != nil || value == "" {
+					if !supplied[key] && !interactive {
+						return fmt.Errorf("secret %s is unavailable; pass --%s to repair it", key, flag)
 					}
-					value, err = readTerminalSecret(file)
+				} else {
+					values[key] = value
 				}
-				fmt.Fprintln(cmd.ErrOrStderr())
-			} else {
-				value, err = readPromptLine(cmd.InOrStdin())
 			}
-			if err != nil {
-				return fmt.Errorf("Context wizard interrupted; no changes saved")
-			}
-			if value != "" {
-				raw = value
-				changed = true
+		} else {
+			values[key] = ctx.Metadata[key]
+		}
+		if cmd.Flags().Changed(flag) {
+			values[key], _ = cmd.Flags().GetString(flag)
+		}
+	}
+	for key := range replacing {
+		if !supplied[key] {
+			delete(values, key)
+		}
+	}
+	// Explicit individual fields can edit a stored canonical URL when lossless.
+	editsFields := false
+	if c := def.Connection; c != nil {
+		for _, key := range c.MappedFields() {
+			editsFields = editsFields || cmd.Flags().Changed(def.Fields[key].FlagName(key))
+		}
+	}
+	if c := def.Connection; c != nil && !supplied[c.URI] && connectors.Present(values[c.URI]) && editsFields {
+		if err := def.CanEditConnectionFields(values); err != nil {
+			return err
+		}
+		effective, err := def.ResolveConnection(values)
+		if err != nil {
+			return err
+		}
+		for key, value := range effective {
+			if !supplied[key] {
+				values[key] = value
 			}
 		}
-		if field.Secret && !changed && hasSecret {
-			if _, err := field.Value(storedSecret); err != nil {
-				return fmt.Errorf("invalid stored --%s: %w; supply --%s to repair it", flag, err, flag)
-			}
-			delete(ctx.Metadata, key)
-			continue
+		delete(values, c.URI)
+	}
+	if interactive {
+		if err := runContextWizard(cmd, env, def, values, supplied); err != nil {
+			return err
 		}
-		value, valueErr := field.Value(raw)
+	}
+	if err := def.ValidateConnectionInput(values, supplied); err != nil {
+		return err
+	}
+	values, err = def.NormalizeConnection(values)
+	if err != nil {
+		return err
+	}
+	newSecrets := map[string]string{}
+	for _, key := range def.FieldNames() {
+		field := def.Fields[key]
+		value, valueErr := field.Value(values[key])
 		if valueErr != nil {
-			return fmt.Errorf("invalid --%s: %w", flag, valueErr)
+			return fmt.Errorf("invalid --%s: %w", field.FlagName(key), valueErr)
 		}
 		if value == nil && field.Required {
-			return fmt.Errorf("missing required field %s; pass --%s or run cloak %s context configure %s in an interactive terminal", key, flag, def.Command, name)
+			return fmt.Errorf("missing required field %s; pass --%s or run cloak %s context configure %s in an interactive terminal", key, field.FlagName(key), def.Command, name)
 		}
 		delete(ctx.Metadata, key)
-		delete(ctx.Secrets, key)
-		if value == nil {
-			continue
-		}
-		if field.Secret {
+		if field.Secret && value != nil {
+			if ref, ok := ctx.Secrets[key]; ok {
+				if oldValue, e := env.Secrets.Get(ref); e == nil && oldValue == value {
+					continue
+				}
+			}
 			newSecrets[key] = value.(string)
-		} else {
+		} else if value != nil {
 			ctx.Metadata[key] = value
 		}
+		delete(ctx.Secrets, key)
 	}
 	created := []secrets.SecretRef{}
 	rollback := func() {
@@ -244,30 +257,6 @@ func readPromptLine(reader io.Reader) (string, error) {
 		}
 		line.WriteByte(next[0])
 	}
-}
-
-func readTerminalSecret(file *os.File) (string, error) {
-	state, err := term.MakeRaw(int(file.Fd()))
-	if err != nil {
-		return "", err
-	}
-	defer term.Restore(int(file.Fd()), state)
-	// In raw mode Ctrl-C is handled by ReadPassword as cancellation, allowing
-	// the deferred restoration to run before returning to the shell.
-	terminal := term.NewTerminal(struct {
-		io.Reader
-		io.Writer
-	}{promptReader{file}, io.Discard}, "")
-	return terminal.ReadPassword("")
-}
-
-type promptReader struct{ io.Reader }
-
-func (r promptReader) Read(buf []byte) (int, error) {
-	if len(buf) > 1 {
-		buf = buf[:1]
-	}
-	return r.Reader.Read(buf)
 }
 
 func isInteractive(cmd *cobra.Command) bool {

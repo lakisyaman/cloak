@@ -191,7 +191,7 @@ func (f Field) Value(raw any) (any, error) {
 			return nil, fmt.Errorf("expected string")
 		}
 		if f.URI != nil {
-			if _, err := applyURI(s, "", *f.URI); err != nil {
+			if err := checkURI(s, *f.URI, f.Inject != (Injection{})); err != nil {
 				return nil, err
 			}
 			if !f.Secret && uriHasPassword(s) {
@@ -304,21 +304,12 @@ func (d *Definition) Activate(inv Invocation, ctx contextstore.Context, store se
 // applyURI deliberately preserves multi-host authorities and existing paths.
 // It does not use net/url's single-host parser for the authority.
 func applyURI(raw, defaultPath string, rule URI) (string, error) {
-	scheme, rest, ok := strings.Cut(raw, "://")
-	allowed := false
-	for _, candidate := range rule.Schemes {
-		if scheme == candidate {
-			allowed = true
-		}
+	if err := checkURI(raw, rule, true); err != nil {
+		return "", err
 	}
-	if !ok || !allowed {
-		return "", fmt.Errorf("invalid URI scheme")
-	}
+	scheme, rest, _ := strings.Cut(raw, "://")
 	beforeQuery, query, hasQuery := strings.Cut(rest, "?")
 	authority, path, _ := strings.Cut(beforeQuery, "/")
-	if authority == "" || strings.ContainsAny(raw, "\r\n\t #") {
-		return "", fmt.Errorf("invalid URI")
-	}
 	if path != "" || defaultPath == "" {
 		return raw, nil
 	}
@@ -327,6 +318,27 @@ func applyURI(raw, defaultPath string, rule URI) (string, error) {
 		result += "?" + query
 	}
 	return result, nil
+}
+
+// checkURI validates the scheme and characters. A URI that is only imported
+// into fields, never injected, may leave its host to a query option.
+func checkURI(raw string, rule URI, requireAuthority bool) error {
+	scheme, rest, ok := strings.Cut(raw, "://")
+	allowed := false
+	for _, candidate := range rule.Schemes {
+		if scheme == candidate {
+			allowed = true
+		}
+	}
+	if !ok || !allowed {
+		return fmt.Errorf("invalid URI scheme")
+	}
+	authority, _, _ := strings.Cut(rest, "/")
+	authority, _, _ = strings.Cut(authority, "?")
+	if (requireAuthority && authority == "") || strings.ContainsAny(raw, "\r\n\t #") {
+		return fmt.Errorf("invalid URI")
+	}
+	return nil
 }
 
 func uriHasPassword(raw string) bool {

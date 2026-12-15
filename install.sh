@@ -3,10 +3,10 @@
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/lakisyaman/cloak/main/install.sh | sh
-#   curl -fsSL https://raw.githubusercontent.com/lakisyaman/cloak/main/install.sh | sh -s -- v0.3.0
+#   curl -fsSL https://raw.githubusercontent.com/lakisyaman/cloak/main/install.sh | sh -s -- v0.4.0
 #
 # Environment:
-#   VERSION            release to install (default: latest), e.g. v0.3.0
+#   VERSION            release to install (default: latest), e.g. v0.4.0
 #   CLOAK_INSTALL_DIR  install directory (default: $HOME/.local/bin)
 #   CLOAK_BASE_URL     override the release download base URL (mirrors/testing)
 

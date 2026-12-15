@@ -6,6 +6,16 @@ parsing:
   valueFlags: ["--sni", "--cacert", "--cacertdir", "--cert", "--key", "--ciphers", "--tls-ciphersuites", "-r", "-i", "-X", "-d", "-D", "--pipe-timeout", "--lru-test", "--pattern", "--quoted-pattern", "--count", "--intrinsic-latency", "--rdb", "--functions-rdb", "--memkeys-samples", "--eval"]
 passthrough:
   flags: ["-u", "--uri", "-s"]
+wizard:
+  steps:
+    - title: Connection details
+      prompts:
+        - {field: host, label: Host}
+        - {field: port, label: Port, default: 6379}
+        - {field: username, label: Username}
+        - {field: password, label: Password}
+        - {field: defaultDatabase, label: Default database}
+        - {field: tls, label: Use TLS, help: Enter true or false. Leave empty for a connection without TLS.}
 fields:
   host:
     type: string

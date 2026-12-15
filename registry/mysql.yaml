@@ -7,6 +7,16 @@ parsing:
 passthrough:
   flags: ["-S", "--socket", "--defaults-file", "--defaults-extra-file", "--defaults-group-suffix", "--login-path", "--dns-srv-name", "--no-defaults", "--no-login-paths"]
   env: [MYSQL_UNIX_PORT, MYSQL_HOME, MYSQL_GROUP_SUFFIX, MYSQL_TEST_LOGIN_FILE]
+wizard:
+  steps:
+    - title: Connection details
+      prompts:
+        - {field: host, label: Host}
+        - {field: port, label: Port, default: 3306}
+        - {field: username, label: Username}
+        - {field: password, label: Password}
+        - {field: defaultDatabase, label: Default database}
+        - {field: sslMode, label: SSL mode, help: "Optional. Example: REQUIRED or VERIFY_IDENTITY."}
 fields:
   host:
     type: string

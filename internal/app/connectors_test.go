@@ -189,11 +189,14 @@ func TestExplicitWizardPromptsAndKeepsValues(t *testing.T) {
 	env := newConnectorEnv(t)
 	installTestConnector(t, env, "psql")
 	env.Interactive = func() bool { return true }
-	env.ReadSecret = func() (string, error) { return "wizard-secret", nil }
+	env.Prompt = func(q WizardQuestion) (string, error) {
+		answers := map[string]string{"method": "manual", "host": "db.example", "port": "5432", "username": "app", "password": "wizard-secret", "sslmode": "require", "defaultDatabase": "appdb", "review": "save"}
+		return answers[q.Field], nil
+	}
 	var out bytes.Buffer
 	cmd := NewRootCommandWithEnv("test", env)
 	cmd.SetArgs([]string{"psql", "context", "configure", "prod"})
-	// Sorted fields: defaultDatabase, host, password (masked), port, sslmode, username.
+	// Prompt answers are supplied at the terminal boundary.
 	cmd.SetIn(strings.NewReader("appdb\ndb.example\n5432\nrequire\napp\n"))
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
@@ -209,7 +212,7 @@ func TestExplicitWizardPromptsAndKeepsValues(t *testing.T) {
 		t.Fatalf("bad wizard values %v", ctx.Metadata)
 	}
 	before, _ := os.ReadFile(env.Paths.ConfigFile)
-	env.ReadSecret = func() (string, error) { return "", nil }
+	env.Prompt = func(q WizardQuestion) (string, error) { return q.Initial, nil }
 	cmd = NewRootCommandWithEnv("test", env)
 	cmd.SetArgs([]string{"psql", "context", "configure", "prod"})
 	cmd.SetIn(strings.NewReader("\n\n\n\n\n"))
@@ -349,6 +352,15 @@ func TestWizardCancellationAndValidationDoNotMutateMemoryStore(t *testing.T) {
 		t.Fatal("validation mutated in-memory Context")
 	}
 	env.Interactive = func() bool { return true }
+	env.Prompt = func(q WizardQuestion) (string, error) {
+		if q.Field == "method" {
+			return "manual", nil
+		}
+		if q.Field == "host" {
+			return "changed", nil
+		}
+		return "", errors.New("cancelled")
+	}
 	cmd := NewRootCommandWithEnv("test", env)
 	cmd.SetArgs([]string{"psql", "context", "configure", "prod"})
 	cmd.SetIn(strings.NewReader("changed-database\n"))
