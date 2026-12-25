@@ -25,7 +25,7 @@ func newCLIContextCommand(env CommandEnv, managedCLI string) *cobra.Command {
 		return currentContext(cmd.OutOrStdout(), env, managedCLI)
 	}})
 	cmd.AddCommand(&cobra.Command{Use: "switch <name>", Short: "Switch the Active Context", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		return switchContext(cmd.OutOrStdout(), env, managedCLI, args[0])
+		return switchContext(cmd.OutOrStdout(), cmd.ErrOrStderr(), env, managedCLI, args[0])
 	}})
 	cmd.AddCommand(&cobra.Command{Use: "remove <name>", Short: "Remove a Context and its secrets", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		return removeContext(cmd.OutOrStdout(), cmd.ErrOrStderr(), env, managedCLI, args[0])
@@ -93,7 +93,7 @@ func currentContext(stdout io.Writer, env CommandEnv, managedCLI string) error {
 	return nil
 }
 
-func switchContext(stdout io.Writer, env CommandEnv, managedCLI, name string) error {
+func switchContext(stdout, stderr io.Writer, env CommandEnv, managedCLI, name string) error {
 	if err := validateManagedCLI(managedCLI); err != nil {
 		return err
 	}
@@ -119,6 +119,9 @@ func switchContext(stdout io.Writer, env CommandEnv, managedCLI, name string) er
 		return err
 	}
 	fmt.Fprintf(stdout, "switched %s to context %s\n", managedCLI, name)
+	if sessionName, variable := sessionContext(managedCLI, os.Environ()); sessionName != "" {
+		fmt.Fprintf(stderr, "cloak: this shell uses %s=%s, which takes precedence; unset it to use %s\n", variable, sessionName, name)
+	}
 	return nil
 }
 
