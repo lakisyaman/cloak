@@ -96,6 +96,44 @@ func TestContextAddSwitchShowAndActivationThroughCLI(t *testing.T) {
 	}
 }
 
+func TestContextSwitchWarnsWhenSessionContextIsSet(t *testing.T) {
+	tests := []struct {
+		name       string
+		session    string
+		wantStderr string
+	}{
+		{name: "without session context", session: "", wantStderr: ""},
+		{name: "with session context", session: "production", wantStderr: "cloak: this shell uses CLOAK_PSQL_CONTEXT=production, which takes precedence; unset it to use staging\n"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newMutableContextStore()
+			store.config.ManagedCLIs = map[string]contextstore.ManagedCLIConfig{"psql": {Contexts: map[string]contextstore.Context{"production": {}, "staging": {}}}}
+			store.state.ActiveContexts = map[string]string{"psql": "production"}
+			env := CommandEnv{Store: store, Secrets: fakeSecretStore{}, Resolver: fakeResolver{path: "/real/psql"}, Connectors: testConnectorStore(t)}
+			t.Setenv("CLOAK_PSQL_CONTEXT", tc.session)
+
+			var stdout, stderr bytes.Buffer
+			cmd := NewRootCommandWithEnv("test", env)
+			cmd.SetArgs([]string{"psql", "context", "switch", "staging"})
+			cmd.SetOut(&stdout)
+			cmd.SetErr(&stderr)
+			if err := cmd.Execute(); err != nil {
+				t.Fatalf("context switch: %v", err)
+			}
+			if got := stdout.String(); got != "switched psql to context staging\n" {
+				t.Fatalf("stdout = %q", got)
+			}
+			if got := stderr.String(); got != tc.wantStderr {
+				t.Fatalf("stderr = %q, want %q", got, tc.wantStderr)
+			}
+			if got := store.state.ActiveContexts["psql"]; got != "staging" {
+				t.Fatalf("active context = %q, want staging", got)
+			}
+		})
+	}
+}
+
 func TestContextCurrentAndListReportSessionContext(t *testing.T) {
 	store := newMutableContextStore()
 	store.config.ManagedCLIs = map[string]contextstore.ManagedCLIConfig{"psql": {Contexts: map[string]contextstore.Context{"production": {}, "staging": {}}}}
